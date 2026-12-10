@@ -12,6 +12,8 @@ The dashboard opens on the recorded Apple M2 Pro run below. Switch the compariso
 
 ### Share a run
 
+[Download the recorded M2 Pro report](https://github.com/grayhuff/local-slm-benchmark/raw/refs/heads/main/docs/reports/m2-pro.html) and open it in a browser to explore the measurements offline.
+
 Open **Results → Download HTML report**. The self-contained file includes interactive charts, per-model measurements, category accuracy and a monthly cost calculator. It opens offline and prints from the browser. Raw prompts, responses, the system prompt and API keys are excluded. The CSV and JSON downloads still provide the per-request data.
 
 ## What it does
