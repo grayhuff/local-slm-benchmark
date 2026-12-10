@@ -39,7 +39,6 @@ class SidebarConfig:
     tolerance: float
     save_runs: bool
     run_name: str
-    run_clicked: bool = False
     problems: list[str] = field(default_factory=list)
 
 
@@ -57,13 +56,12 @@ def _remote_label(spec: str, pricing: PricingTable) -> str:
 
 
 def _models_section(pricing: PricingTable, demo: bool, api_keys: dict[str, str], problems: list[str]) -> list[ModelSpec]:
-    st.subheader("1 · Models", divider="gray")
+    st.subheader("Models")
     if demo:
         picked = st.multiselect(
             "Simulated models",
             options=list(DEMO_PROFILES),
             default=list(DEMO_PROFILES),
-            format_func=lambda m: f"{m} · {'on-device' if DEMO_PROFILES[m].local else 'API'}",
             help="Deterministic fake models that behave like a small/mid local model and a budget/frontier API.",
         )
         return [ModelSpec("demo", m, local=DEMO_PROFILES[m].local) for m in picked]
@@ -122,17 +120,17 @@ def _models_section(pricing: PricingTable, demo: bool, api_keys: dict[str, str],
 
 
 def _prompts_section(problems: list[str]) -> list[PromptItem]:
-    st.subheader("2 · Prompts", divider="gray")
+    st.subheader("Prompts")
     builtin = suites.load_builtin_suite()
-    source = st.radio(
+    source = st.selectbox(
         "Prompt source",
         ["Built-in suite", "Custom prompt", "Upload JSONL", "Hugging Face sample"],
-        captions=[f"{len(builtin)} graded questions", "one prompt, optional answer", "your own eval set", "e.g. GSM8K math"],
         label_visibility="collapsed",
     )
     if source == "Built-in suite":
         categories = sorted({i.category for i in builtin})
-        chosen = st.multiselect("Categories", categories, default=categories, format_func=lambda c: c.replace("_", " "))
+        with st.expander("Filter task categories", icon=":material/filter_list:"):
+            chosen = st.multiselect("Categories", categories, default=categories, format_func=lambda c: c.replace("_", " "))
         items = [i for i in builtin if i.category in chosen]
     elif source == "Custom prompt":
         prompt = st.text_area("Prompt", placeholder="Summarize this support ticket in one sentence: …", height=120)
@@ -207,7 +205,7 @@ def render_sidebar(pricing: PricingTable) -> SidebarConfig:
     st.session_state.api_keys = api_keys
     sb = st.sidebar
     with sb:
-        st.title("Benchmark setup")
+        st.header("Run setup")
         demo = st.toggle(
             "Demo mode",
             key="demo_mode",
@@ -221,7 +219,7 @@ def render_sidebar(pricing: PricingTable) -> SidebarConfig:
 
         items = _prompts_section(problems)
 
-        st.subheader("3 · Settings", divider="gray")
+        st.subheader("Run settings")
         with st.expander("Generation", icon=":material/tune:"):
             temperature = st.slider(
                 "Temperature",
@@ -303,18 +301,12 @@ def render_sidebar(pricing: PricingTable) -> SidebarConfig:
         n_requests = len(models) * len(items) * int(repeats)
         estimate = _estimate_cost(models, items, params, int(repeats), pricing)
         st.divider()
-        clicked = st.button(
-            "Run benchmark", type="primary", icon=":material/play_arrow:", width="stretch", disabled=bool(problems)
-        )
-        if problems:
-            st.caption(" · ".join(problems))
-        else:
+        if not problems:
             est = (
                 "unknown (unpriced model)" if estimate is None else f"≈ ${estimate:.4f}" if estimate < 1 else f"≈ ${estimate:.2f}"
             )
-            st.caption(
-                f"{len(models)} models × {len(items)} prompts × {repeats} = **{n_requests} requests** · est. API spend {est}"
-            )
+            spend = "simulated · no API charges" if demo else f"estimated API spend {est}"
+            st.caption(f"{n_requests} requests · {spend}")
 
     return SidebarConfig(
         demo=demo,
@@ -328,6 +320,5 @@ def render_sidebar(pricing: PricingTable) -> SidebarConfig:
         tolerance=tolerance / 100,
         save_runs=save_runs,
         run_name=run_name.strip(),
-        run_clicked=clicked,
         problems=problems,
     )

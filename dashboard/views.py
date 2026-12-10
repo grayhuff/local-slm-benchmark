@@ -8,13 +8,14 @@ import json
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from html import escape
 
 import pandas as pd
 import streamlit as st
 
 from dashboard import charts
 from dashboard.theme import Palette
-from slmbench import analysis, storage
+from slmbench import analysis, report, storage
 from slmbench.config import PRICING_PATH, get_preset, ollama_base_url
 from slmbench.costs import EnergyConfig, PricingTable
 from slmbench.providers import ollama
@@ -89,61 +90,20 @@ def _summary_view(ctx: ViewContext, compact: bool = False) -> pd.DataFrame:
 # --------------------------------------------------------------------------- header & onboarding
 
 
-def render_header(demo: bool, api_keys: dict[str, str]) -> None:
-    from dashboard.sidebar import cached_ollama_status
-    from slmbench.providers import remote_availability
-
-    st.title("Local SLM Benchmark & Cost Dashboard")
-    st.html(
-        '<p class="hero-sub">Run the same prompts on open-weights models on your machine and on commercial APIs, then compare '
-        "<b>speed</b>, <b>accuracy</b> and <b>cost</b> side by side. Local runs never leave the device.</p>"
-    )
-    status = cached_ollama_status(ollama_base_url())
-    with st.container(horizontal=True, gap="small"):
-        if demo:
-            st.badge("Demo mode · simulated results", icon=":material/science:", color="orange")
-        if status.running:
-            st.badge(
-                f"Ollama {status.version or ''} · {len(status.models)} models", icon=":material/check_circle:", color="green"
-            )
-        else:
-            st.badge("Ollama offline", icon=":material/power_off:", color="gray")
-        for avail in remote_availability(api_keys):
-            if avail.usable:
-                st.badge(avail.preset.name, icon=":material/key:", color="blue")
-            else:
-                st.badge(f"{avail.preset.name} · no key", color="gray")
+def render_header(display: report.Report) -> None:
+    st.html(f'<div class="bench-provenance">{escape(display.source)}</div>')
+    st.title(display.title)
+    st.write(display.description)
+    st.html(report.metadata(display))
 
 
-def render_onboarding() -> None:
-    st.write("")
-    steps = [
-        (
-            "1",
-            "Pick models",
-            "Choose up to 4: local Ollama models (llama3.2, qwen2.5, phi…) and API models (OpenAI, Anthropic, Gemini).",
-        ),
-        (
-            "2",
-            "Choose prompts",
-            "Use the built-in 14-question suite (reasoning, knowledge, instructions, extraction, open-ended), paste a prompt, or upload JSONL.",
-        ),
-        (
-            "3",
-            "Run & decide",
-            "Get latency, tokens/sec, exact API cost, accuracy, a plain-English recommendation and a hybrid routing plan.",
-        ),
-    ]
-    for col, (num, title, body) in zip(st.columns(3), steps, strict=False):
-        with col.container(border=True, height="stretch"):
-            st.html(f'<div class="step-num">Step {num}</div>')
-            st.markdown(f"**{title}**")
-            st.caption(body)
-    st.info(
-        "**No Ollama or API keys yet?** Switch on **Demo mode** in the sidebar and press **Run benchmark** to explore "
-        "every chart with simulated models in about ten seconds.",
-        icon=":material/lightbulb:",
-    )
+def render_reference(display: report.Report) -> None:
+    st.html(report.overview(display))
+    st.subheader("Model measurements")
+    st.html(report.model_table(display))
+    render_volume(display)
+    with st.expander("Run details", icon=":material/memory:"):
+        st.html(report.details_list(display))
 
 
 # --------------------------------------------------------------------------- running
@@ -229,11 +189,6 @@ def _run_caption(ctx: ViewContext) -> None:
     if cfg.get("judge"):
         bits.append(f"judge `{cfg['judge']}` ({analysis.fmt_usd(r.judge_cost_usd)})")
     st.caption(" · ".join(bits))
-    if r.simulated:
-        st.warning(
-            "**Demo mode:** these results come from simulated models and are for exploring the dashboard only.",
-            icon=":material/science:",
-        )
     failed = ctx.df[~ctx.df["ok"]]
     if not failed.empty:
         with st.expander(
@@ -245,43 +200,28 @@ def _run_caption(ctx: ViewContext) -> None:
                 st.markdown(f"**{ctx.names.get(key, key)}** · {len(group)} failed · {group['error'].iloc[0]}")
 
 
-def _winner_card(container, title: str, winner, pal_color: str | None) -> None:
-    with container.container(border=True, height="stretch"):
-        if winner is None:
-            st.html(
-                f'<div class="card-label">{title}</div><p class="card-model">n/a</p><div class="card-note">needs scored prompts</div>'
-            )
-            return
-        st.html(
-            f'<div class="card-label">{title}</div>'
-            f'<p class="card-model"><span style="color:{pal_color}">●</span> {winner.model}</p>'
-            f'<div class="card-value">{winner.value}</div>'
-            f'<div class="card-note">{winner.note}</div>'
-        )
-        if winner.local:
-            st.badge("On-device", icon=":material/lock:", color="green")
-        else:
-            st.badge("API", icon=":material/cloud:", color="blue")
-
-
-def render_overview(ctx: ViewContext) -> None:
+def render_overview(ctx: ViewContext, display: report.Report) -> None:
     _run_caption(ctx)
-    if ctx.summary["latency_p50"].isna().all():
-        st.error("Every request failed, so there's nothing to compare. Check the errors above.")
+    if ctx.summary.empty or ctx.summary["latency_p50"].isna().all():
+        st.error("Every request failed. Check the errors above and run the benchmark again.")
         return
-    winners = analysis.pick_winners(ctx.summary, ctx.tolerance)
-    cards = [("fastest", "Fastest"), ("cheapest", "Cheapest"), ("accurate", "Most accurate"), ("value", "Best value")]
-    for col, (key, title) in zip(st.columns(4), cards, strict=False):
-        w = winners.get(key)
-        _winner_card(col, title, w, ctx.colors.get(w.model_key) if w else None)
-
+    st.html(report.overview(display))
+    render_volume(display)
+    winner = analysis.pick_winners(ctx.summary, ctx.tolerance).get("value")
     lines = analysis.recommendation(ctx.summary, ctx.tolerance)
     if lines:
         with st.container(border=True):
             st.markdown("##### :material/lightbulb: Recommendation")
+            if winner:
+                st.write(f"Best value at the current accuracy tolerance: **{winner.model}** ({winner.value}, {winner.note}).")
             for line in lines:
                 st.markdown(line)
 
+    with st.expander("Detailed performance charts", icon=":material/monitoring:"):
+        _performance_charts(ctx)
+
+
+def _performance_charts(ctx: ViewContext) -> None:
     left, right = st.columns(2, gap="large")
     with left:
         st.markdown("**Accuracy vs cost**")
@@ -316,6 +256,25 @@ def render_overview(ctx: ViewContext) -> None:
 # --------------------------------------------------------------------------- results
 
 
+def render_volume(display: report.Report) -> None:
+    with st.expander("Cost at your volume", icon=":material/calculate:"):
+        volume = st.number_input("Monthly requests", min_value=0, max_value=10**12, value=100_000, step=1)
+        st.html(report.volume_estimate(display, volume))
+        st.caption(report.VOLUME_NOTE)
+
+
+def report_download(display: report.Report, run_id: str) -> None:
+    st.download_button(
+        "Download HTML report",
+        report.document(display),
+        f"slmbench_{run_id}.html",
+        "text/html",
+        icon=":material/download:",
+        help="A self-contained report of aggregate results. Opens offline.",
+        on_click="ignore",
+    )
+
+
 def _mark(row) -> str:
     if not row["ok"]:
         return "⚠️ error"
@@ -328,13 +287,14 @@ def _mark(row) -> str:
     return f"◐ {row['score'] * 100:.0f}%"
 
 
-def render_results(ctx: ViewContext) -> None:
+def render_results(ctx: ViewContext, display: report.Report) -> None:
     st.markdown("**Model summary**")
     st.dataframe(_summary_view(ctx), hide_index=True, placeholder="–", column_config=SUMMARY_COLUMNS)
 
     run_json = json.dumps(ctx.result.to_dict(), indent=2, default=str)
     export = ctx.df.drop(columns=["ok"]).copy()
     with st.container(horizontal=True):
+        report_download(display, ctx.result.run_id)
         st.download_button(
             "Per-request CSV",
             export.to_csv(index=False),
@@ -420,7 +380,7 @@ def render_results(ctx: ViewContext) -> None:
             st.caption(f"Expected: `{first['expected']}` · scored with `{first['scorer']}`")
         for col, (_, r) in zip(st.columns(len(rows)), rows.iterrows(), strict=False):
             with col.container(border=True, height="stretch"):
-                st.html(f'<span style="color:{ctx.colors.get(r["model_key"])}">●</span> <b>{r["model"]}</b>')
+                st.html(f'<span style="color:{ctx.colors.get(r["model_key"])}">●</span> <b>{escape(str(r["model"]))}</b>')
                 latency = f" · {r['latency_s']:.2f}s" if pd.notna(r["latency_s"]) else ""
                 st.caption(f"{_mark(r)}{latency}")
                 st.code(r["error"] or r["response"] or "(empty)", language=None, wrap_lines=True)
@@ -564,7 +524,14 @@ def render_router(ctx: ViewContext) -> None:
 # --------------------------------------------------------------------------- history
 
 
+def _open_run(path=None) -> None:
+    st.session_state.result = storage.load_run(path) if path else None
+    st.session_state.bench_view = "Overview"
+
+
 def render_history(pricing: PricingTable, energy: EnergyConfig) -> None:
+    if st.session_state.result is not None:
+        st.button("Open M2 Pro reference", icon=":material/memory:", on_click=_open_run)
     entries = storage.list_runs()
     if not entries:
         st.info("No saved runs yet. Runs are saved to `runs/` automatically (toggle under *History* in the sidebar).")
@@ -605,9 +572,7 @@ def render_history(pricing: PricingTable, energy: EnergyConfig) -> None:
             | {"local": st.column_config.CheckboxColumn("On-device")},
         )
         target = st.selectbox("Open one in the dashboard", picked, format_func=labels.get)
-        if st.button("Open run", icon=":material/open_in_new:"):
-            st.session_state.result = storage.load_run(by_name[target].path)
-            st.rerun()
+        st.button("Open run", icon=":material/open_in_new:", on_click=_open_run, args=(by_name[target].path,))
 
 
 # --------------------------------------------------------------------------- pricing
@@ -729,7 +694,9 @@ def render_privacy(models: list[ModelSpec], result: RunResult | None) -> None:
     # Plain text tiles rather than st.metric: hardware names are long and metric values truncate.
     for col, (label, value, sub) in zip(st.columns(4), tiles, strict=True):
         with col.container(border=True, height="stretch"):
-            st.html(f'<div class="card-label">{label}</div><p class="card-model">{value}</p><div class="card-note">{sub}</div>')
+            st.html(
+                f'<div class="card-label">{label}</div><p class="card-model">{escape(str(value))}</p><div class="card-note">{escape(str(sub))}</div>'
+            )
 
     loaded = ollama.loaded_models(ollama_base_url())
     if loaded:

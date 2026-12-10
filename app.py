@@ -10,6 +10,7 @@ import streamlit as st
 from dashboard import views
 from dashboard.sidebar import cached_ollama_status, render_sidebar
 from dashboard.theme import inject_css, palette
+from slmbench import report
 from slmbench.config import load_env, ollama_base_url
 from slmbench.costs import PricingTable
 from slmbench.providers import remote_availability
@@ -38,38 +39,53 @@ def init_state() -> None:
 init_state()
 pricing: PricingTable = st.session_state.pricing
 cfg = render_sidebar(pricing)
-views.render_header(cfg.demo, st.session_state.get("api_keys", {}))
-
-if cfg.run_clicked:
+with st.container(horizontal=True, vertical_alignment="center", key="bench_toolbar"):
+    with st.container(width="stretch"):
+        st.html(f'<div class="bench-brand">{report.LOGO}Local SLM<span>/</span><small>Benchmarks</small></div>')
+    run_clicked = st.button("Run benchmark", type="primary", icon=":material/play_arrow:", disabled=bool(cfg.problems))
+if cfg.problems:
+    st.caption("Run setup · " + " ".join(cfg.problems))
+if run_clicked:
     result = views.run_benchmark(cfg, pricing)
     if result is not None:
         st.session_state.result = result
+        st.session_state.bench_view = "Overview"
 
 result = st.session_state.result
-tabs = st.tabs(
-    [
-        ":material/dashboard: Overview",
-        ":material/table_rows: Results",
-        ":material/target: Accuracy",
-        ":material/alt_route: Hybrid router",
-        ":material/history: History",
-        ":material/sell: Pricing",
-        ":material/shield_lock: Privacy & trade-offs",
-    ]
-)
 ctx = views.ViewContext.build(result, pricing, cfg.energy, palette(), cfg.tolerance) if result else None
-
+display = (
+    report.from_run(result, ctx.df, ctx.summary, cfg.energy, pricing.meta.get("last_verified", "unknown"))
+    if ctx
+    else report.Report.reference()
+)
+views.render_header(display)
+tabs = st.tabs(
+    ["Overview", "Results", "Accuracy", "Hybrid router", "History", "Pricing", "Privacy"], key="bench_view", on_change="rerun"
+)
 with tabs[0]:
     if ctx:
-        views.render_overview(ctx)
+        views.render_overview(ctx, display)
     else:
-        views.render_onboarding()
-for tab, render in zip(tabs[1:4], [views.render_results, views.render_accuracy, views.render_router], strict=False):
-    with tab:
-        if ctx:
-            render(ctx)
-        else:
-            st.info("Run a benchmark to see this view.", icon=":material/play_arrow:")
+        views.render_reference(display)
+with tabs[1]:
+    if ctx:
+        views.render_results(ctx, display)
+    else:
+        st.subheader("Model measurements")
+        st.html(report.model_table(display))
+        views.report_download(display, "m2_pro")
+        st.caption("This reference contains aggregate measurements. Run a benchmark to inspect individual answers.")
+with tabs[2]:
+    if ctx:
+        views.render_accuracy(ctx)
+    else:
+        st.subheader("Accuracy by task")
+        st.html(report.task_table(display))
+with tabs[3]:
+    if ctx:
+        views.render_router(ctx)
+    else:
+        st.info("Run a benchmark with two or more scored models to calculate a routing plan from their individual responses.")
 with tabs[4]:
     views.render_history(pricing, cfg.energy)
 with tabs[5]:

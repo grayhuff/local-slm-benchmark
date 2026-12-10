@@ -12,7 +12,7 @@ import math
 import pandas as pd
 import plotly.graph_objects as go
 
-from dashboard.theme import BLUE_RAMP, Palette
+from dashboard.theme import HEAT_RAMP, Palette
 from slmbench.analysis import fmt_usd
 
 FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
@@ -219,7 +219,7 @@ def accuracy_vs_cost(summary: pd.DataFrame, pal: Palette, colors: dict) -> go.Fi
 def category_heatmap(table: pd.DataFrame, names: dict[str, str], pal: Palette) -> go.Figure:
     z = table.values * 100
     text = [["–" if pd.isna(v) else f"{v:.0f}%" for v in row] for row in z]
-    steps = len(BLUE_RAMP) - 1
+    steps = len(HEAT_RAMP) - 1
     fig = go.Figure(
         go.Heatmap(
             z=z,
@@ -228,7 +228,7 @@ def category_heatmap(table: pd.DataFrame, names: dict[str, str], pal: Palette) -
             text=text,
             texttemplate="%{text}",
             textfont=dict(size=13),
-            colorscale=[[i / steps, c] for i, c in enumerate(BLUE_RAMP)],
+            colorscale=[[i / steps, c] for i, c in enumerate(HEAT_RAMP)],
             zmin=0,
             zmax=100,
             xgap=2,

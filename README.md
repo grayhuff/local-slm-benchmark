@@ -6,20 +6,15 @@ This tool runs the same prompts on local models (via [Ollama](https://ollama.com
 
 Most teams start on a frontier API. A large share of traffic—classification, extraction, short summaries—can often be handled by a 3–8B model on a laptop or single GPU. The hard part is knowing which share. This dashboard measures time-to-first-token, latency, throughput, exact dollar cost, and graded accuracy on your prompts. It shows where local wins, where the API earns its price, and what a routing split would save. Local inference stays on-device.
 
-## Screenshots
+![Benchmark workspace showing the recorded M2 Pro run, model comparison and measurements](docs/screenshots/workspace.webp)
 
-> **Placeholders.** Run the app in demo mode and capture these into `docs/screenshots/`.
->
-> | File | What to capture |
-> |---|---|
-> | `docs/screenshots/overview.png` | Overview tab: winner cards, recommendation, accuracy-vs-cost scatter |
-> | `docs/screenshots/results.png` | Results tab: summary table and side-by-side answer comparison |
-> | `docs/screenshots/router.png` | Hybrid router tab: savings metrics and routing table |
-> | `docs/screenshots/running.png` | Live progress while a benchmark runs |
+The dashboard opens on the recorded Apple M2 Pro run below. Switch the comparison between throughput, accuracy, median latency and cost. **Run benchmark** uses the models and prompts in **Run setup**. The report header identifies recorded, simulated and new measurements.
 
-<!-- After capturing, replace the block above with:
-![Overview](docs/screenshots/overview.png)
--->
+### Share a run
+
+[Download the recorded M2 Pro report](https://github.com/grayhuff/local-slm-benchmark/raw/refs/heads/main/docs/reports/m2-pro.html) and open it in a browser to explore the measurements offline.
+
+Open **Results → Download HTML report**. The self-contained file includes interactive charts, per-model measurements, category accuracy and a monthly cost calculator. It opens offline and prints from the browser. Raw prompts, responses, the system prompt and API keys are excluded. The CSV and JSON downloads still provide the per-request data.
 
 ## What it does
 
@@ -38,13 +33,14 @@ Most teams start on a frontier API. A large share of traffic—classification, e
 ## Quick start
 
 ```bash
-git clone <your-repo-url> local-slm-benchmark && cd local-slm-benchmark
+git clone https://github.com/grayhuff/local-slm-benchmark.git
+cd local-slm-benchmark
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-With nothing configured, the app opens in **demo mode**. Press **Run benchmark** to see every view populated with simulated results.
+With no providers configured, **Run setup** defaults to demo mode. Press **Run benchmark** to try all four simulated models, or browse the recorded M2 Pro reference immediately.
 
 ### Benchmark real local models
 
@@ -72,7 +68,7 @@ Or paste a key into the sidebar's **API keys** section for the current session o
 ```bash
 python -m slmbench.cli models          # what's available
 python -m slmbench.cli run -m ollama:llama3.2:3b -m openai:gpt-4o-mini
-python -m slmbench.cli run --demo --prompts data/example_prompts.jsonl
+python -m slmbench.cli run --demo --prompts data/example_prompts.jsonl --report benchmark.html
 ```
 
 ## Results on my machine
@@ -172,8 +168,6 @@ The `slmbench/` package has no Streamlit dependency. The dashboard, the CLI, and
 - **Cost differences span three orders of magnitude**, which is why the scatter plot uses a log axis and why "local is ~free" only holds once you account for hardware you already own.
 - **Small eval sets are noisy.** With 14 prompts, one answer moves accuracy by 7 points. The UI says so, and the router treats per-category results as a hypothesis to validate, not a verdict.
 
-_Personalize this section with what you observed on your own hardware. It's the part interviewers ask about._
-
 ## Extending it
 
 **Add a model:** add a row to `config/pricing.json` (or use the **Pricing** tab) and it appears in the picker. For a one-off, type `provider:model` in the sidebar.
@@ -217,10 +211,11 @@ slmbench/
   analysis.py           summary, winners, recommendation, hybrid router
   suites.py             built-in suite, JSONL parsing, Hugging Face loader
   storage.py, system.py run history, hardware snapshot
+  report.py, report_assets/  standalone HTML report and cost calculator
   cli.py                headless runner
 config/pricing.json     editable price list with sources and verification date
 data/                   built-in suite + example JSONL
-tests/                  61 tests incl. a fake streaming server and a headless app test
+tests/                  includes a fake streaming server and a headless app test
 ```
 
 ## Testing
