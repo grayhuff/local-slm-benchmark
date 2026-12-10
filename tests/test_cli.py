@@ -36,3 +36,21 @@ def test_demo_run_prints_summary_and_saves_hardware(capsys):
 def test_run_without_models_fails(capsys):
     assert cli.main(["run", "--no-save"]) == 2
     assert "--model" in capsys.readouterr().err
+
+
+def test_html_report_contains_only_aggregate_results(tmp_path):
+    prompts = tmp_path / "prompts.jsonl"
+    prompts.write_text('{"prompt":"PRIVATE_PROMPT_TEXT","category":"<support>"}\n')
+    report = tmp_path / "run.html"
+    assert (
+        cli.main(
+            ["run", "--demo", "--prompts", str(prompts), "--system", "PRIVATE_SYSTEM_TEXT", "--report", str(report), "--no-save"]
+        )
+        == 0
+    )
+    html = report.read_text()
+    assert "Simulated run" in html
+    assert "Unavailable" in html and "No scored categories" in html
+    assert "PRIVATE_PROMPT_TEXT" not in html and "PRIVATE_SYSTEM_TEXT" not in html
+    assert "Cost at your volume" in html
+    assert storage.list_runs() == []

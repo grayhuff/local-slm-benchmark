@@ -8,10 +8,11 @@ from slmbench.schemas import DEFAULT_SYSTEM_PROMPT
 APP = str(PROJECT_ROOT / "app.py")
 
 
-def test_app_loads_with_onboarding():
+def test_app_opens_recorded_hardware_reference():
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception
-    assert any("Benchmark" in t.value for t in at.title)
+    assert any("Apple M2 Pro benchmark" == t.value for t in at.title)
+    assert at.session_state["result"] is None
 
 
 def test_demo_run_renders_results():

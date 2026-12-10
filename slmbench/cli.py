@@ -11,7 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from slmbench import analysis, storage, suites
+from slmbench import analysis, report, storage, suites
 from slmbench.config import load_env, ollama_base_url
 from slmbench.costs import EnergyConfig, PricingTable
 from slmbench.providers import ollama, remote_availability
@@ -82,6 +82,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     print()
     for line in analysis.recommendation(summary):
         print("- " + line.replace("**", "").replace("`", ""))
+    if args.report:
+        display = report.from_run(result, df, summary, config.energy, runner.pricing.meta.get("last_verified", "unknown"))
+        args.report.write_text(report.document(display), encoding="utf-8")
+        print(f"Saved HTML report to {args.report}")
     if not args.no_save:
         print(f"\nSaved {storage.save_run(result)}")
     return 0
@@ -104,6 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--watts", type=float, help="device power draw during local inference (default: $SLMBENCH_DEVICE_WATTS or 60)"
     )
     run.add_argument("--kwh-price", type=float, help="electricity price in USD per kWh (default: $SLMBENCH_USD_PER_KWH or 0.17)")
+    run.add_argument("--report", type=Path, metavar="PATH", help="write a standalone HTML report of aggregate results")
     run.add_argument("--no-save", action="store_true")
     run.set_defaults(fn=cmd_run)
     return parser

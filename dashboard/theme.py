@@ -1,22 +1,18 @@
-"""Colors and small CSS touches for the dashboard.
-
-The categorical palette is validated for color-vision deficiency: adjacent
-slots stay distinguishable for protan/deutan/tritan viewers in both themes
-(checked with a CVD ΔE validator; worst adjacent pair ΔE 9.1 light / 8.4 dark).
-Slots 3–4 are below 3:1 contrast on the light surface, so every chart that
-uses them also prints values as text labels and has a table view.
-"""
+"""Shared colors for model comparisons across the benchmark workspace."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import streamlit as st
 
-LIGHT_SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
-DARK_SERIES = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"]
-# Sequential blue ramp (light → dark) for magnitude, e.g. the accuracy heatmap.
-BLUE_RAMP = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
+from slmbench.report import ASSETS as REPORT_ASSETS
+
+LIGHT_SERIES = ["#638138", "#277d78", "#ab622b", "#7762a1"]
+DARK_SERIES = ["#d4ee91", "#83c9be", "#edb685", "#c4b3ed"]
+# Sequential green ramp (light → dark) for magnitude, e.g. the accuracy heatmap.
+HEAT_RAMP = ["#f0f5df", "#d7e8bc", "#a7cc99", "#76ac83", "#4c876c", "#2a6651", "#174032"]
 
 
 @dataclass(frozen=True)
@@ -44,19 +40,9 @@ def palette() -> Palette:
     return Palette(False, LIGHT_SERIES, "#ffffff", "#0b0b0b", "#898781", "#e1e0d9")
 
 
-CSS = """
-<style>
-  /* tighten Streamlit's default top padding so the header sits higher */
-  .block-container { padding-top: 2.2rem; }
-  .hero-sub { color: var(--text-color, inherit); opacity: .72; margin-top: -.6rem; font-size: 1.02rem; }
-  .card-label { font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; opacity: .65; margin-bottom: .1rem; }
-  .card-model { font-weight: 600; font-size: 1.05rem; margin: 0; word-break: break-word; }
-  .card-value { font-size: 1.7rem; font-weight: 650; line-height: 1.2; margin: .15rem 0 .1rem; font-variant-numeric: tabular-nums; }
-  .card-note { font-size: .82rem; opacity: .7; }
-  .step-num { font-size: .8rem; font-weight: 600; opacity: .6; text-transform: uppercase; letter-spacing: .05em; }
-</style>
-"""
-
-
 def inject_css() -> None:
-    st.html(CSS)
+    assets = Path(__file__).with_name("assets")
+    overrides = ""
+    if palette().dark:
+        overrides = ":root{--bench-text:#f0f5ef;--bench-muted:#b6c4bc;--bench-rule:#415449;--bench-sheet:#25352c;--bench-paper:#1a281f;--bench-green:#9cceae}"
+    st.html(f"<style>{(REPORT_ASSETS / 'report.css').read_text()}{(assets / 'workspace.css').read_text()}{overrides}</style>")

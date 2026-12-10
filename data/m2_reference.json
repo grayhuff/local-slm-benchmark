@@ -1,0 +1,26 @@
+{
+  "title": "Apple M2 Pro benchmark",
+  "source": "Recorded hardware run",
+  "description": "Llama 3.2 and Qwen 2.5 on a 16 GB Mac, across 14 prompts and three repeats.",
+  "prompts": 14,
+  "repeats": 3,
+  "details": [
+    ["Hardware", "Apple M2 Pro · 16 GB unified memory"],
+    ["Runtime", "Ollama 0.40.14 · Q4_K_M weights"],
+    ["Generation", "Temperature 0 · default system prompt"],
+    ["Scoring", "Built-in suite. Open-ended answers use keyword fallback. Each category contains two to four distinct prompts."],
+    ["Cost basis", "Estimated electricity at 60 W and $0.17/kWh. Hardware purchase and idle time are excluded."],
+    ["Source", "Rounded summary values from the original hardware run documented in the project README."]
+  ],
+  "models": [
+    {"model": "llama3.2:3b", "model_key": "ollama:llama3.2:3b", "provider": "ollama", "local": true, "accuracy": 0.90, "ttft_p50": 0.03, "latency_p50": 0.14, "latency_p95": 1.40, "tokens_per_s": 44, "cost_per_1k": 0.0011, "requests": 42, "errors": 0},
+    {"model": "qwen2.5:1.5b", "model_key": "ollama:qwen2.5:1.5b", "provider": "ollama", "local": true, "accuracy": 0.81, "ttft_p50": 0.02, "latency_p50": 0.08, "latency_p95": 0.35, "tokens_per_s": 93, "cost_per_1k": 0.0003, "requests": 42, "errors": 0}
+  ],
+  "categories": {
+    "extraction": {"ollama:llama3.2:3b": 1.0, "ollama:qwen2.5:1.5b": 0.67},
+    "instruction_following": {"ollama:llama3.2:3b": 0.89, "ollama:qwen2.5:1.5b": 1.0},
+    "knowledge": {"ollama:llama3.2:3b": 1.0, "ollama:qwen2.5:1.5b": 1.0},
+    "open_ended": {"ollama:llama3.2:3b": 1.0, "ollama:qwen2.5:1.5b": 0.50},
+    "reasoning": {"ollama:llama3.2:3b": 0.75, "ollama:qwen2.5:1.5b": 0.75}
+  }
+}
